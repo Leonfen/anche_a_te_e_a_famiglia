@@ -73,7 +73,7 @@ const escludedChat: string[] = [
     'madrina', 'padrino', 'comare', 'compare',
 
     // Gruppi
-    'famiglia', 'family', 'parenti', 'casa'
+    'famiglia', 'family', 'parenti', 'casa', "med"
 ];
 
 const regexEscluse: RegExp[] = escludedChat.map(
