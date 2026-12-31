@@ -17,41 +17,71 @@ const ollama = new Ollama({
     host: process.env.OLLAMA_HOST || 'http://localhost:11434'
 });
 
+// Rende i confronti indipendenti da maiuscole, accenti e tipo di apostrofo
+const normalizza = (testo: string): string =>
+    testo
+        .normalize('NFD')
+        .replace(/\p{M}/gu, '')
+        .replace(/’/g, "'")
+        .toLowerCase();
+
 const keywordsAuguri: string[] = [
     // --- Generici e Affettuosi ---
-    'auguri', 'auguroni', 'augurissimi', 'tanti auguri', 'tantissimi auguri', 
-    'buone feste', 'buonissime feste', 'serene feste', 'felici feste', 
+    'auguri', 'auguroni', 'augurissimi', 'tanti auguri', 'tantissimi auguri',
+    'buone feste', 'buonissime feste', 'serene feste', 'felici feste',
     'auguri a te e famiglia', 'auguri a tutti', 'un mondo di auguri',
 
     // --- Natale (Vigilia e Giorno di Natale) ---
-    'buon natale', 'felice natale', 'santo natale', 'sereno natale', 
-    'buon natalin', 'merry christmas', 'merry xmas', 'xmas', 
-    'buona vigilia', 'vigilia di natale', 'notte di natale', 
+    'buon natale', 'felice natale', 'santo natale', 'sereno natale',
+    'buon natalin', 'merry christmas', 'merry xmas', 'xmas',
+    'buona vigilia', 'vigilia di natale', 'notte di natale',
     'nascita di gesù', 'buon natalino', 'auguri natalizi',
 
     // --- Capodanno e Fine Anno ---
-    'buon anno', 'felice anno nuovo', 'buon 2026', 'felice 2026', 
-    'benvenuto 2026', 'buon capodanno', 'capodanno 2026', 
-    'buon fine anno', 'buona fine e buon principio', 'buon principio', 
-    'prospero anno nuovo', 'buon san silvestro', 'notte di capodanno', 
+    'buon anno', 'felice anno nuovo', 'buon 2027', 'felice 2027',
+    'benvenuto 2027', 'buon capodanno', 'capodanno 2027',
+    'buon fine anno', 'buona fine e buon principio', 'buon principio',
+    'prospero anno nuovo', 'buon san silvestro', 'notte di capodanno',
     'ultimo dell\'anno', 'buon anno a tutti', 'felice anno venturo',
     'happy new year', 'buon anno solare', 'cenone', 'veglione',
 
     // --- Varianti Dialettali e Internazionali Comuni ---
     'bon nadal', 'buon natale a tutti', 'joyeux noël', 'feliz navidad',
     'frohe weihnachten', 'happy holidays', 'auguri di cuore',
+].map(normalizza);
 
-    // --- Parole Chiave Correlate (per filtri più ampi) ---
-    // 'brindisi', 'panettone', 'pandoro', 'bollicine', 'fuochi d\'artificio', 
-    // 'babbu natale', 'slitta', 'renne', 'albero di natale', 'presepe'
+// Chat da ignorare: confronto per parola intera sul nome della chat
+const escludedChat: string[] = [
+    // Genitori
+    'mamma', 'mammina', 'mami', 'mà', 'madre',
+    'papà', 'papino', 'papi', 'babbo', 'pà', 'padre', 'genitori',
+
+    // Nonni e bisnonni
+    'nonna', 'nonnina', 'nonno', 'nonnino', 'nonni', 'bisnonna', 'bisnonno',
+
+    // Zii
+    'zia', 'zietta', 'zio', 'zietto', 'zii', 'zì',
+
+    // Fratelli e cugini
+    'sorella', 'sorellina', 'sorellona', 'sis',
+    'fratello', 'fratellino', 'fratellone', 'fra mio', 'bro',
+    'cugina', 'cugino', 'cuginetta', 'cuginetto', 'cugini',
+
+    // Altri parenti
+    'nipote', 'nipotina', 'nipotino',
+    'cognata', 'cognato', 'suocera', 'suocero', 'suoceri',
+    'madrina', 'padrino', 'comare', 'compare',
+
+    // Gruppi
+    'famiglia', 'family', 'parenti', 'casa'
 ];
 
-const escludedChat: string[] = [
-    // TODO: Insert the banned keywords
-]
+const regexEscluse: RegExp[] = escludedChat.map(
+    parola => new RegExp(`(?<!\\p{L})${normalizza(parola)}(?!\\p{L})`, 'u')
+);
 
-const ollamaModel = process.env.OLLAMA_MODEL || 'llama3.2';
-const ollamaEnabled = process.env.OLLAMA_ENABLED === 'true';
+const ollamaModel = (process.env.OLLAMA_MODEL || 'llama3.2').toLowerCase();
+const ollamaEnabled = process.env.OLLAMA_ENABLED?.toLowerCase() === 'true';
 
 // Funzione per verificare se il modello esiste
 async function checkAndPullModel(): Promise<boolean> {
@@ -61,28 +91,29 @@ async function checkAndPullModel(): Promise<boolean> {
 
     try {
         console.log(`🔍 Verifico disponibilità modello: ${ollamaModel}...`);
-        
-        // Lista tutti i modelli disponibili
+
         const models = await ollama.list();
-        const modelExists = models.models.some(m => m.name.includes(ollamaModel));
-        
+        const modelExists = models.models.some(
+            m => m.name.toLowerCase().includes(ollamaModel)
+        );
+
         if (modelExists) {
             console.log(`✅ Modello ${ollamaModel} già disponibile!`);
             return true;
         }
-        
-        // Il modello non esiste, prova a scaricarlo
+
         console.log(`📥 Modello ${ollamaModel} non trovato. Avvio download...`);
         console.log(`⏳ Questo potrebbe richiedere alcuni minuti...`);
-        
+
+        // stream: false, così si attende la fine del download
         await ollama.pull({
             model: ollamaModel,
-            stream: true
+            stream: false
         });
-        
+
         console.log(`✅ Modello ${ollamaModel} scaricato con successo!`);
         return true;
-        
+
     } catch (error) {
         console.error(`❌ Errore nella verifica/download del modello:`, error);
         console.error(`💡 Assicurati che Ollama sia in esecuzione su ${process.env.OLLAMA_HOST || 'http://localhost:11434'}`);
@@ -90,15 +121,15 @@ async function checkAndPullModel(): Promise<boolean> {
     }
 }
 
-// Funzione per ottenere risposta da Ollama
-async function getOllamaResponse(userMessage: string): Promise<string> {
+// Restituisce true se Ollama riconosce degli auguri
+async function contieneAuguriOllama(userMessage: string): Promise<boolean> {
     try {
         const response = await ollama.chat({
             model: ollamaModel,
             messages: [
                 {
                     role: 'system',
-                    content: 'Sei un assistente amichevole e conciso. Rispondi dicendo solo "true" se il messaggio contiene auguri, "false" altrimenti.'
+                    content: 'Rispondi solo "true" se il messaggio contiene auguri, "false" altrimenti.'
                 },
                 {
                     role: 'user',
@@ -107,11 +138,12 @@ async function getOllamaResponse(userMessage: string): Promise<string> {
             ],
             stream: false
         });
-        
-        return response.message.content;
+
+        console.log(`   Risposta: "${response.message.content}"`);
+        return normalizza(response.message.content).includes('true');
     } catch (error) {
         console.error('❌ Errore Ollama:', error);
-        return 'Mi dispiace, non riesco a rispondere in questo momento. 😅';
+        return false;
     }
 }
 
@@ -121,16 +153,16 @@ let ollamaReady = false;
 // Inizializza Ollama prima di avviare WhatsApp
 async function initializeBot() {
     console.log('🚀 Avvio bot...');
-    
+
     if (ollamaEnabled) {
         ollamaReady = await checkAndPullModel();
         if (!ollamaReady) {
-            console.warn('⚠️  Ollama non disponibile. Il bot risponderà solo agli auguri.');
+            console.warn('⚠️  Ollama non disponibile. Il bot userà solo le parole chiave.');
         }
     } else {
-        console.log('ℹ️  Ollama disabilitato. Il bot risponderà solo agli auguri.');
+        console.log('ℹ️  Ollama disabilitato. Il bot userà solo le parole chiave.');
     }
-    
+
     client.initialize();
 }
 
@@ -154,39 +186,26 @@ client.on('authenticated', () => {
 client.on('message', async (msg: Message) => {
     try {
         const chat = await msg.getChat();
-        const chatName = (chat.name || '').toLowerCase();
-        const text: string = msg.body.toLowerCase();
-        
-        
-        // Controlla substrings nel nome
-        const contieneSubstringEsclusa = escludedChat.some(nomeChat => 
-            chatName.includes(nomeChat)
-        );
-        
-        if (contieneSubstringEsclusa) {
-            console.log(`⏭️  Ignorato: "${chat.name}" contiene substring bannata`);
+        const chatName = normalizza(chat.name || '');
+        const text = normalizza(msg.body);
+
+        if (regexEscluse.some(regex => regex.test(chatName))) {
+            console.log(`⏭️  Ignorato: "${chat.name}" è una chat esclusa`);
             return;
         }
-        
-        // Controlla se contiene auguri
-        const contieneAuguri = keywordsAuguri.some(keyword => 
-            text.includes(keyword)
-        );
-        
+
+        let contieneAuguri = keywordsAuguri.some(keyword => text.includes(keyword));
+
+        if (!contieneAuguri && ollamaReady) {
+            console.log(`🤖 Messaggio da: ${chat.name || 'Sconosciuto'}`);
+            console.log(`   Testo: "${msg.body}"`);
+            contieneAuguri = await contieneAuguriOllama(msg.body);
+        }
+
         if (contieneAuguri) {
             console.log(`🎄 Auguri da: ${chat.name || 'Sconosciuto'}`);
             await msg.reply('Auguri anche a te e a famiglia! <3');
             console.log('✅ Risposta auguri inviata!');
-        } else if (ollamaReady) {
-            console.log(`🤖 Messaggio da: ${chat.name || 'Sconosciuto'}`);
-            console.log(`   Testo: "${text}"`);            
-            const ollamaResponse = await getOllamaResponse(text);
-
-            if (ollamaResponse.includes('true')){ 
-                console.log(`   Risposta: "${ollamaResponse}"`);
-                await msg.reply('Auguri anche a te e a famiglia! <3');
-                console.log('✅ Risposta Ollama inviata!');
-            }
         }
     } catch (error) {
         console.error('❌ Errore nella gestione del messaggio:', error);
@@ -199,4 +218,3 @@ client.on('disconnected', (reason: string) => {
 
 // Avvia tutto
 initializeBot();
-
