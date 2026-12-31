@@ -195,7 +195,8 @@ client.on('message', async (msg: Message) => {
         }
 
         let contieneAuguri = keywordsAuguri.some(keyword => text.includes(keyword));
-
+        
+        console.log(`📩 Messaggio ricevuto da: ${chat.name || 'Sconosciuto'}, con testo: ${text}`);
         if (!contieneAuguri && ollamaReady) {
             console.log(`🤖 Messaggio da: ${chat.name || 'Sconosciuto'}`);
             console.log(`   Testo: "${msg.body}"`);
